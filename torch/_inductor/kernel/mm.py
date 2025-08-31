@@ -777,7 +777,7 @@ def tuned_mm(mat1, mat2, *, layout=None):
                 )
         if (
             not mat2.get_layout().is_contiguous()
-            and use_contiguous()
+            and use_contiguous(m, n, k)
             and not unbacked_symbols
         ):
             from torch._dispatch.python import enable_python_dispatcher
@@ -793,7 +793,6 @@ def tuned_mm(mat1, mat2, *, layout=None):
                         contiguous,
                         decompositions,
                     ),
-                    recursive=True,
                 )
             contiguous_subgraph_template.maybe_append_choice(
                 choices,
@@ -1079,7 +1078,7 @@ def tuned_addmm(inp, mat1, mat2, *, alpha=1, beta=1, layout=None):
         )
         if (
             not mat2.get_layout().is_contiguous()
-            and use_contiguous()
+            and use_contiguous(m, n, k)
             and not unbacked_symbols
         ):
             from torch._dispatch.python import enable_python_dispatcher
@@ -1095,7 +1094,6 @@ def tuned_addmm(inp, mat1, mat2, *, alpha=1, beta=1, layout=None):
                         contiguous_addmm,
                         decompositions,
                     ),
-                    recursive=True,
                 )
             contiguous_subgraph_template.maybe_append_choice(
                 choices,
