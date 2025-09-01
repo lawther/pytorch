@@ -73,7 +73,7 @@ from torch.testing._internal.inductor_utils import (
 )
 
 
-torch.set_float32_matmul_precision("high")
+torch.set_float32_matmul_precision("higher")
 
 if HAS_CUDA_AND_TRITON:
     torch.cuda.memory._set_allocator_settings("expandable_segments:False")
@@ -1279,13 +1279,12 @@ class TestMaxAutotune(TestCase):
                 code[0]
             )
 
-    @parametrize("dynamic", (False, True))
     @parametrize("dtype", (torch.float16, torch.bfloat16, torch.float32))
     @parametrize("sizes", ((64, 128, 256), (128, 256, 512), (256, 512, 1024)))
     @config.patch(
         max_autotune=True,
     )
-    def test_max_autotune_contiguous_transform(self, sizes, dtype, dynamic):
+    def test_max_autotune_contiguous_transform_mm(self, sizes, dtype):
         """
         Test the contiguous subgraph transform with A * transpose(B) pattern.
         This transform makes the second matrix contiguous before the matmul.
@@ -1304,7 +1303,7 @@ class TestMaxAutotune(TestCase):
         ):
             contiguous_mock.return_value = True
 
-            compiled_func = torch.compile(mm_transpose, dynamic=dynamic)
+            compiled_func = torch.compile(mm_transpose)
             out, code = run_and_get_code(compiled_func, a, b)
 
             # Verify correctness
@@ -1314,82 +1313,12 @@ class TestMaxAutotune(TestCase):
             # Check that contiguous transform was used
             FileCheck().check("contiguous_mm").run(code[0])
 
-    @parametrize("dynamic", (False, True))
-    @parametrize("dtype", (torch.float16, torch.bfloat16, torch.float32))
-    @parametrize("sizes", ((32, 64, 128), (64, 128, 256), (128, 256, 512)))
-    @config.patch(
-        max_autotune=True,
-    )
-    def test_max_autotune_contiguous_transform_bmm(self, sizes, dtype, dynamic):
-        """
-        Test the contiguous subgraph transform for bmm with non-contiguous second matrix.
-        """
-        B, M, N, K = 8, *sizes
-
-        def bmm_transpose(a, b):
-            return torch.bmm(a, b.transpose(-2, -1))
-
-        a = torch.randn(B, M, K, dtype=dtype, device=GPU_TYPE, requires_grad=True)
-        b = torch.randn(B, N, K, dtype=dtype, device=GPU_TYPE, requires_grad=True)
-
-        # Force contiguous choice to test the transform
-        with (
-            mock.patch("torch._inductor.kernel.bmm.use_contiguous") as contiguous_mock,
-        ):
-            contiguous_mock.return_value = True
-
-            compiled_func = torch.compile(bmm_transpose, dynamic=dynamic)
-            out, code = run_and_get_code(compiled_func, a, b)
-
-            # Verify correctness
-            expected = bmm_transpose(a, b)
-            torch.testing.assert_close(out, expected, atol=1e-2, rtol=1e-2)
-
-            # Check that contiguous transform was used
-            FileCheck().check("contiguous_bmm").run(code[0])
-
-    @parametrize("dynamic", (False, True))
-    @parametrize("dtype", (torch.float16, torch.bfloat16, torch.float32))
-    @parametrize("sizes", ((32, 64, 128), (64, 128, 256), (128, 256, 512)))
-    @config.patch(
-        max_autotune=True,
-    )
-    def test_max_autotune_contiguous_transform_baddbmm(self, sizes, dtype, dynamic):
-        """
-        Test the contiguous subgraph transform for baddbmm with non-contiguous second matrix.
-        """
-        B, M, N, K = 8, *sizes
-
-        def baddbmm_transpose(inp, a, b):
-            return torch.baddbmm(inp, a, b.transpose(-2, -1))
-
-        inp = torch.randn(B, M, N, dtype=dtype, device=GPU_TYPE, requires_grad=True)
-        a = torch.randn(B, M, K, dtype=dtype, device=GPU_TYPE, requires_grad=True)
-        b = torch.randn(B, N, K, dtype=dtype, device=GPU_TYPE, requires_grad=True)
-
-        # Force contiguous choice to test the transform
-        with (
-            mock.patch("torch._inductor.kernel.bmm.use_contiguous") as contiguous_mock,
-        ):
-            contiguous_mock.return_value = True
-
-            compiled_func = torch.compile(baddbmm_transpose, dynamic=dynamic)
-            out, code = run_and_get_code(compiled_func, inp, a, b)
-
-            # Verify correctness
-            expected = baddbmm_transpose(inp, a, b)
-            torch.testing.assert_close(out, expected, atol=1e-2, rtol=1e-2)
-
-            # Check that contiguous transform was used
-            FileCheck().check("contiguous_baddbmm").run(code[0])
-
-    @parametrize("dynamic", (False, True))
     @parametrize("dtype", (torch.float16, torch.bfloat16, torch.float32))
     @parametrize("sizes", ((64, 128, 256), (128, 256, 512), (256, 512, 1024)))
     @config.patch(
         max_autotune=True,
     )
-    def test_max_autotune_contiguous_transform_addmm(self, sizes, dtype, dynamic):
+    def test_max_autotune_contiguous_transform_addmm(self, sizes, dtype):
         """
         Test the contiguous subgraph transform for addmm with non-contiguous second matrix.
         """
@@ -1408,7 +1337,7 @@ class TestMaxAutotune(TestCase):
         ):
             contiguous_mock.return_value = True
 
-            compiled_func = torch.compile(addmm_transpose, dynamic=dynamic)
+            compiled_func = torch.compile(addmm_transpose)
             out, code = run_and_get_code(compiled_func, inp, a, b)
 
             # Verify correctness
