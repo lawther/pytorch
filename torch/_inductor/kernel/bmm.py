@@ -214,7 +214,6 @@ def tuned_bmm(mat1, mat2, out_dtype=None, *, layout=None):
                 layout=layout,
                 **kwargs,
             )
-
     _, is_nonzero = _is_static_problem(layout)
     batch_stride_largest_or_zero = is_batch_stride_largest_or_zero(mat1, mat2, layout)
     if (

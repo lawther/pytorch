@@ -108,7 +108,6 @@ class SubgraphChoiceCaller(ir.ChoiceCaller):
 
         with V.set_graph_handler(bm_graph_lowering):
             # Don't bother autotuning on Triton here
-
             with inductor_config.patch(
                 max_autotune=False,
                 max_autotune_gemm=False,
