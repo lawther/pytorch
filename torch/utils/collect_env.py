@@ -44,6 +44,8 @@ SystemEnv = namedtuple(
         "is_xpu_available",
         "pip_version",  # 'pip' or 'pip3'
         "pip_packages",
+        "uv_version",
+        "uv_packages",
         "conda_packages",
         "hip_compiled_version",
         "hip_runtime_version",
@@ -653,6 +655,29 @@ def get_pip_packages(run_lambda, patterns=None):
 
     return pip_version, filtered_out
 
+def get_uv_packages(run_lambda, patterns=None):
+    """Return `uv pip list` output."""
+    if patterns is None:
+        patterns = PIP_PATTERNS + COMMON_PATTERNS + NVIDIA_PATTERNS + ONEAPI_PATTERNS
+
+    rc, *uv_version = run_lambda("uv --version")
+    if rc != 0:
+        return None, None    
+
+    uv_version_str = "".join(uv_version)
+
+    out = run_and_read_all(
+        run_lambda, ["uv", "pip", "freeze"]
+    )
+    if out is None:
+        return uv_version_str, out
+
+    filtered_out = "\n".join(
+        line for line in out.splitlines() if any(name in line for name in patterns)
+    )
+
+    return uv_version_str, filtered_out
+
 
 def get_cachingallocator_config():
     ca_config = os.environ.get("PYTORCH_CUDA_ALLOC_CONF", "")
@@ -697,6 +722,7 @@ def get_env_info():
     """
     run_lambda = run
     pip_version, pip_list_output = get_pip_packages(run_lambda)
+    uv_version, uv_list_output = get_uv_packages(run_lambda)
 
     if TORCH_AVAILABLE:
         version_str = torch.__version__
@@ -756,6 +782,8 @@ def get_env_info():
         pip_version=pip_version,
         pip_packages=pip_list_output,
         conda_packages=conda_packages,
+        uv_version=uv_version,
+        uv_packages=uv_list_output,
         os=get_os(run_lambda),
         libc_version=get_libc_version(),
         gcc_version=get_gcc_version(run_lambda),
@@ -798,6 +826,7 @@ CPU:
 Versions of relevant libraries:
 {pip_packages}
 {conda_packages}
+{uv_packages}
 """.strip()
 
 
@@ -869,8 +898,9 @@ def pretty_str(envinfo):
     # If either of these are '', replace with 'No relevant packages'
     mutable_dict["pip_packages"] = replace_if_empty(mutable_dict["pip_packages"])
     mutable_dict["conda_packages"] = replace_if_empty(mutable_dict["conda_packages"])
+    mutable_dict["uv_packages"] = replace_if_empty(mutable_dict["uv_packages"])
 
-    # Tag conda and pip packages with a prefix
+    # Tag conda, pip and uv packages with a prefix
     # If they were previously None, they'll show up as ie '[conda] Could not collect'
     if mutable_dict["pip_packages"]:
         mutable_dict["pip_packages"] = prepend(
@@ -880,6 +910,10 @@ def pretty_str(envinfo):
         mutable_dict["conda_packages"] = prepend(
             mutable_dict["conda_packages"], "[conda] "
         )
+    if mutable_dict["uv_packages"]:
+        mutable_dict["uv_packages"] = prepend(
+            mutable_dict["uv_packages"], "[uv] "
+        )   
     mutable_dict["cpu_info"] = envinfo.cpu_info
     return env_info_fmt.format(**mutable_dict)
 
